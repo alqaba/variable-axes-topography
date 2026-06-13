@@ -40,3 +40,18 @@ npm run build    # type-check + production build to dist/
 ```
 
 The build output in `dist/` is fully static and can be hosted anywhere.
+
+## Paper
+
+**Variable-axes Topographical Maps: A Compute-efficient Alternative for
+Visualizing Large Photogrammetry Models**
+
+Proposal for the IS&T Archiving Conference (ARCHIVING 2026).
+
+### Authors
+
+- Hussein Yaseen — University of Mosul, Iraq
+- Adil Al Qaba — University of Mosul, Iraq
+- Basim Mahmood — University of Mosul, Iraq
+- Zohair Al-Ameen — University of Mosul, Iraq
+- Julia Schnitzer — University of Brandenburg for Applied Sciences, Germany
