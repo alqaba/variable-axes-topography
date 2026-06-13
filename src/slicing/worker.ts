@@ -1,4 +1,5 @@
 import { sliceAxis } from './slicer'
+import { computeVertexSaliency } from './saliency'
 
 export interface SetModelMessage {
   type: 'setModel'
@@ -26,6 +27,7 @@ export interface SliceResultMessage {
   axis: 0 | 1 | 2
   count: number
   positions: Float32Array
+  scores: Float32Array
   segments: number
   timeMs: number
 }
@@ -34,6 +36,7 @@ const post = self.postMessage.bind(self) as (msg: unknown, transfer?: Transferab
 
 let positions: Float32Array | null = null
 let index: Uint32Array | null = null
+let saliency: Float32Array | null = null
 const bboxMin: [number, number, number] = [0, 0, 0]
 const bboxMax: [number, number, number] = [0, 0, 0]
 
@@ -56,6 +59,9 @@ self.onmessage = (e: MessageEvent<SetModelMessage | SliceMessage>) => {
       }
     }
 
+    // Curvature-proxy saliency, computed once per model for line ranking.
+    saliency = index ? computeVertexSaliency(positions, index) : null
+
     const triCount = index ? index.length / 3 : positions.length / 9
     const ready: ModelReadyMessage = { type: 'modelReady', triCount, bboxMin: [...bboxMin], bboxMax: [...bboxMax] }
     post(ready)
@@ -65,16 +71,17 @@ self.onmessage = (e: MessageEvent<SetModelMessage | SliceMessage>) => {
   if (msg.type === 'slice') {
     if (!positions) return
     const t0 = performance.now()
-    const result = sliceAxis(positions, index, msg.axis, msg.count, bboxMin[msg.axis], bboxMax[msg.axis])
+    const result = sliceAxis(positions, index, msg.axis, msg.count, bboxMin[msg.axis], bboxMax[msg.axis], saliency)
     const reply: SliceResultMessage = {
       type: 'sliceResult',
       id: msg.id,
       axis: msg.axis,
       count: msg.count,
-      positions: result,
-      segments: result.length / 6,
+      positions: result.positions,
+      scores: result.scores,
+      segments: result.positions.length / 6,
       timeMs: performance.now() - t0,
     }
-    post(reply, [result.buffer])
+    post(reply, [result.positions.buffer, result.scores.buffer])
   }
 }

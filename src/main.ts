@@ -21,8 +21,10 @@ const stats: StatsData = {
   sourceTris: null,
   sourceBytes: null,
   segments: [null, null, null],
+  kept: [null, null, null],
   topoBytes: 0,
   lastSliceMs: null,
+  compression: 0,
 }
 
 let modelLoaded = false
@@ -32,14 +34,21 @@ const computedCount: (number | null)[] = [null, null, null]
 const inFlight = [false, false, false]
 const queuedCount: (number | null)[] = [null, null, null]
 const debounceTimers: (ReturnType<typeof setTimeout> | null)[] = [null, null, null]
+// Full (uncompressed) slice output per axis; the viewer holds the filtered view.
+const axisFull: ({ positions: Float32Array; scores: Float32Array } | null)[] = [null, null, null]
+let compressionTimer: ReturnType<typeof setTimeout> | null = null
 
 const panel = new Panel(document.querySelector('#panel')!, state, {
   onAxisEnabled(axis, enabled) {
     state.axes[axis].enabled = enabled
     panel.sync(state)
     viewer.setAxisVisible(axis, enabled)
-    if (enabled && computedCount[axis] !== state.axes[axis].count) requestSlice(axis)
-    refreshStats()
+    if (enabled && (axisFull[axis] === null || computedCount[axis] !== state.axes[axis].count)) {
+      requestSlice(axis)
+    } else {
+      // Toggling changes the global score distribution → re-threshold the rest.
+      applyCompression()
+    }
   },
   onAxisCount(axis, count) {
     if (state.locked) {
@@ -66,6 +75,13 @@ const panel = new Panel(document.querySelector('#panel')!, state, {
   onShowMesh(show) {
     state.showSourceMesh = show
     viewer.setModelVisible(show)
+  },
+  onCompression(value) {
+    state.compression = value
+    stats.compression = value
+    panel.sync(state)
+    if (compressionTimer) clearTimeout(compressionTimer)
+    compressionTimer = setTimeout(applyCompression, 80)
   },
   async onExport(mode) {
     if (!modelLoaded || !viewer.hasTopography()) return
@@ -103,11 +119,83 @@ function setBusy(text: string | null): void {
 function refreshStats(): void {
   stats.topoBytes = 0
   for (let i = 0; i < 3; i++) {
-    if (state.axes[i].enabled && stats.segments[i] !== null) {
-      stats.topoBytes += stats.segments[i]! * 2 * 3 * 4 // 2 endpoints × xyz × float32
-    }
+    if (!state.axes[i].enabled) continue
+    const count = stats.kept[i] ?? stats.segments[i]
+    if (count !== null) stats.topoBytes += count * 2 * 3 * 4 // 2 endpoints × xyz × float32
   }
   panel.setStats(stats)
+}
+
+/**
+ * Score below which segments are dropped, for the current compression
+ * percentile. Computed globally across enabled axes so the slider reads as
+ * "drop the lowest-saliency X% of all lines". Returns -Infinity (keep all)
+ * when compression is off.
+ */
+function computeThreshold(): number {
+  const c = state.compression
+  if (c <= 0) return -Infinity
+  const BINS = 2048
+  const hist = new Uint32Array(BINS)
+  let total = 0
+  for (let a = 0; a < 3; a++) {
+    if (!state.axes[a].enabled) continue
+    const full = axisFull[a]
+    if (!full || full.scores.length === 0) continue
+    const s = full.scores
+    for (let i = 0; i < s.length; i++) {
+      let b = (s[i] * BINS) | 0
+      if (b < 0) b = 0
+      else if (b >= BINS) b = BINS - 1
+      hist[b]++
+      total++
+    }
+  }
+  if (total === 0) return -Infinity
+  const target = c * total
+  let cum = 0
+  for (let b = 0; b < BINS; b++) {
+    cum += hist[b]
+    if (cum >= target) return (b + 1) / BINS
+  }
+  return Infinity
+}
+
+/** Push the compression-filtered view of each enabled axis into the viewer. */
+function applyCompression(): void {
+  const thr = computeThreshold()
+  for (const axis of [0, 1, 2] as AxisId[]) {
+    const full = axisFull[axis]
+    if (!full || !state.axes[axis].enabled) {
+      stats.kept[axis] = full ? stats.kept[axis] : null
+      continue
+    }
+    if (thr === -Infinity || full.scores.length === 0) {
+      viewer.setTopography(axis, full.positions, state.axes[axis].color, true)
+      stats.kept[axis] = full.positions.length / 6
+      continue
+    }
+    const segs = full.scores.length
+    let keep = 0
+    for (let i = 0; i < segs; i++) if (full.scores[i] >= thr) keep++
+    const out = new Float32Array(keep * 6)
+    let o = 0
+    for (let i = 0; i < segs; i++) {
+      if (full.scores[i] < thr) continue
+      const p = i * 6
+      out[o] = full.positions[p]
+      out[o + 1] = full.positions[p + 1]
+      out[o + 2] = full.positions[p + 2]
+      out[o + 3] = full.positions[p + 3]
+      out[o + 4] = full.positions[p + 4]
+      out[o + 5] = full.positions[p + 5]
+      o += 6
+    }
+    viewer.setTopography(axis, out, state.axes[axis].color, true)
+    stats.kept[axis] = keep
+  }
+  panel.setExportEnabled(viewer.hasTopography())
+  refreshStats()
 }
 
 function requestSlice(axis: AxisId): void {
@@ -123,11 +211,10 @@ function requestSlice(axis: AxisId): void {
     inFlight[axis] = false
     if (result) {
       computedCount[axis] = result.count
-      viewer.setTopography(axis, result.positions, state.axes[axis].color, state.axes[axis].enabled)
+      axisFull[axis] = { positions: result.positions, scores: result.scores }
       stats.segments[axis] = result.segments
       stats.lastSliceMs = result.timeMs
-      refreshStats()
-      panel.setExportEnabled(viewer.hasTopography())
+      applyCompression() // pushes the filtered geometry + refreshes stats
     }
     const queued = queuedCount[axis]
     queuedCount[axis] = null
@@ -157,8 +244,10 @@ async function setModel(object: THREE.Object3D, name: string): Promise<void> {
     stats.sourceTris = merged.triCount
     stats.sourceBytes = merged.bytes
     stats.segments = [null, null, null]
+    stats.kept = [null, null, null]
     stats.lastSliceMs = null
     computedCount.fill(null)
+    axisFull[0] = axisFull[1] = axisFull[2] = null
     panel.setExportEnabled(false)
     refreshStats()
 

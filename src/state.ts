@@ -10,6 +10,8 @@ export interface AppState {
   axes: AxisConfig[]
   locked: boolean
   showSourceMesh: boolean
+  /** Fraction of lowest-saliency line segments to drop, 0..MAX_COMPRESSION. */
+  compression: number
 }
 
 export const AXIS_NAMES = ['X', 'Y', 'Z'] as const
@@ -18,12 +20,15 @@ export const SLIDER_MAX = 512
 export const INPUT_MAX = 2048
 export const COUNT_MIN = 1
 export const DEFAULT_COUNT = 64
+/** Hard cap on compression so at least the most salient lines always survive. */
+export const MAX_COMPRESSION = 0.95
 
 export function createDefaultState(): AppState {
   return {
     axes: DEFAULT_COLORS.map((color) => ({ enabled: true, count: DEFAULT_COUNT, color })),
     locked: false,
     showSourceMesh: false,
+    compression: 0,
   }
 }
 

@@ -3,6 +3,7 @@ import {
   SLIDER_MAX,
   INPUT_MAX,
   COUNT_MIN,
+  MAX_COMPRESSION,
   clampCount,
   type AppState,
   type AxisId,
@@ -14,6 +15,7 @@ export interface PanelHandlers {
   onAxisColor(axis: AxisId, color: string): void
   onLockToggle(locked: boolean): void
   onShowMesh(show: boolean): void
+  onCompression(fraction: number): void
   onExport(mode: 'combined' | 'topo-only'): void
 }
 
@@ -21,9 +23,13 @@ export interface StatsData {
   sourceTris: number | null
   sourceBytes: number | null
   segments: (number | null)[]
+  kept: (number | null)[]
   topoBytes: number
   lastSliceMs: number | null
+  compression: number
 }
+
+const COMPRESSION_STEP = 1 // percent
 
 export class Panel {
   private root: HTMLElement
@@ -61,6 +67,14 @@ export class Panel {
         ${axisRows}
         <div class="perf-hint" id="perf-hint">High line counts may be slow on large models.</div>
         <button id="lock-btn" type="button">🔒 Lock axes together</button>
+      </section>
+      <section>
+        <h2>Compression</h2>
+        <div class="axis-controls" style="padding-left:16px">
+          <input type="range" id="compression" min="0" max="${Math.round(MAX_COMPRESSION * 100)}" step="${COMPRESSION_STEP}" />
+          <input type="number" id="compression-num" min="0" max="${Math.round(MAX_COMPRESSION * 100)}" step="${COMPRESSION_STEP}" />
+        </div>
+        <p class="hint" id="compression-hint">Drop the lowest-saliency lines first (0% = keep all).</p>
       </section>
       <section>
         <h2>Display</h2>
@@ -101,6 +115,15 @@ export class Panel {
     const showMesh = this.root.querySelector<HTMLInputElement>('#show-mesh')!
     showMesh.addEventListener('change', () => this.handlers.onShowMesh(showMesh.checked))
 
+    const compression = this.root.querySelector<HTMLInputElement>('#compression')!
+    const compressionNum = this.root.querySelector<HTMLInputElement>('#compression-num')!
+    const emitCompression = (percent: number) => {
+      const clamped = Math.max(0, Math.min(MAX_COMPRESSION * 100, Math.round(percent)))
+      this.handlers.onCompression(clamped / 100)
+    }
+    compression.addEventListener('input', () => emitCompression(Number(compression.value)))
+    compressionNum.addEventListener('change', () => emitCompression(Number(compressionNum.value)))
+
     this.root.querySelector('#export-combined')!.addEventListener('click', () => this.handlers.onExport('combined'))
     this.root.querySelector('#export-topo')!.addEventListener('click', () => this.handlers.onExport('topo-only'))
   }
@@ -123,6 +146,10 @@ export class Panel {
     lockBtn.classList.toggle('active', state.locked)
     lockBtn.textContent = state.locked ? '🔒 Axes locked' : '🔓 Lock axes together'
     this.root.querySelector<HTMLInputElement>('#show-mesh')!.checked = state.showSourceMesh
+
+    const percent = Math.round(state.compression * 100)
+    this.root.querySelector<HTMLInputElement>('#compression')!.value = String(percent)
+    this.root.querySelector<HTMLInputElement>('#compression-num')!.value = String(percent)
   }
 
   setExportEnabled(enabled: boolean): void {
@@ -140,13 +167,27 @@ export class Panel {
       .join(' · ')
     const ratio =
       data.sourceBytes && data.topoBytes ? ((data.topoBytes / data.sourceBytes) * 100).toFixed(1) + '%' : '—'
+
+    let compressionLine = ''
+    if (data.compression > 0) {
+      const totalSeg = sumDefined(data.segments)
+      const totalKept = sumDefined(data.kept)
+      const dropped = totalSeg - totalKept
+      const dropPct = totalSeg > 0 ? ((dropped / totalSeg) * 100).toFixed(0) : '0'
+      compressionLine = `compression <span class="v">${Math.round(data.compression * 100)}%</span> · kept <span class="v">${formatCount(totalKept)}</span> / ${formatCount(totalSeg)} · dropped <span class="v">${dropPct}%</span><br/>`
+    }
+
     statsEl.innerHTML = `
       source <span class="v">${formatCount(data.sourceTris)}</span> tris · <span class="v">${formatBytes(data.sourceBytes ?? 0)}</span><br/>
       segments ${segLine}<br/>
-      topography <span class="v">${formatBytes(data.topoBytes)}</span> · <span class="v">${ratio}</span> of source<br/>
+      ${compressionLine}topography <span class="v">${formatBytes(data.topoBytes)}</span> · <span class="v">${ratio}</span> of source<br/>
       last slice <span class="v">${data.lastSliceMs === null ? '—' : data.lastSliceMs.toFixed(1) + ' ms'}</span>
     `
   }
+}
+
+function sumDefined(values: (number | null)[]): number {
+  return values.reduce((acc: number, v) => acc + (v ?? 0), 0)
 }
 
 function formatCount(n: number): string {

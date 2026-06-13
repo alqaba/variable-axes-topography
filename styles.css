@@ -328,6 +328,12 @@ input[type="checkbox"]:checked::after {
 
 .perf-hint.show { display: block; }
 
+.hint {
+  color: var(--dim);
+  font-size: 11px;
+  padding: 6px 16px 0;
+}
+
 /* ---------- stats ---------- */
 
 #stats {

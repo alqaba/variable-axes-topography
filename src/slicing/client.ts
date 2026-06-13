@@ -10,6 +10,7 @@ export interface SliceOutcome {
   axis: 0 | 1 | 2
   count: number
   positions: Float32Array
+  scores: Float32Array
   segments: number
   timeMs: number
 }
@@ -41,6 +42,7 @@ export class SlicerClient {
           axis: msg.axis,
           count: msg.count,
           positions: msg.positions,
+          scores: msg.scores,
           segments: msg.segments,
           timeMs: msg.timeMs,
         })

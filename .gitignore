@@ -4,6 +4,10 @@ node_modules/
 # build output
 dist/
 
+# evaluation harness output
+evaluation-heatmap.csv
+*.heatmap.csv
+
 # paper sources (PDF + notes) — not part of the demo
 paper/
 
