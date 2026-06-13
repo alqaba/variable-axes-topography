@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Variable-axes Topography</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 4h14M1 8h14M1 12h14' stroke='%23d6d6d6' stroke-width='1.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="viewport">
+      <div id="drop">
+        <div class="drop-inner">
+          <h1>Variable-axes Topography</h1>
+          <p>Drag a <strong>.glb</strong> here or <button id="browse" class="link">browse</button></p>
+          <p class="dim">or <button id="sample" class="link">try a sample model</button></p>
+          <p class="dim small">Models are processed entirely in your browser — nothing is uploaded.</p>
+        </div>
+      </div>
+      <div id="model-name" hidden></div>
+      <div id="busy" hidden>working…</div>
+      <input id="file-input" type="file" accept=".glb" hidden />
+      <button id="info-btn" type="button" title="About this demo" aria-label="About this demo">i</button>
+      <dialog id="info-dialog">
+        <button id="info-close" type="button" aria-label="Close">×</button>
+        <h2>Variable-axes Topographical Maps</h2>
+        <p class="info-subtitle">A Compute-efficient Alternative for Visualizing Large Photogrammetry Models</p>
+        <ul class="info-authors">
+          <li>Hussein Yaseen <span>University of Mosul, Iraq</span></li>
+          <li>Adil Al Qaba <span>University of Mosul, Iraq</span></li>
+          <li>Basim Mahmood <span>University of Mosul, Iraq</span></li>
+          <li>Zohair Al-Ameen <span>University of Mosul, Iraq</span></li>
+          <li>Julia Schnitzer <span>University of Brandenburg for Applied Sciences, Germany</span></li>
+        </ul>
+        <p class="info-conf">Proposal for the IS&amp;T Archiving Conference (ARCHIVING 2026)</p>
+        <p class="info-note">This demo slices a 3D model into evenly spaced topography lines along the X, Y, and Z axes — a compact, geometrically accurate alternative to dense meshes and point clouds. Everything runs in your browser; models are never uploaded.</p>
+      </dialog>
+    </div>
+    <aside id="panel"></aside>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
